@@ -1,0 +1,23 @@
+# Project data and local archives
+data/
+\!NIPROX_arch.zip
+
+# R session and history files
+.Rhistory
+.RData
+.Ruserdata
+
+# R package/build artifacts
+*.Rproj.user/
+*.tar.gz
+*.Rcheck/
+
+# OS/editor metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.log
