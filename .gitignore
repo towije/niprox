@@ -21,3 +21,8 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.log
+
+# Test & side files
+200_report1.r
+000-header.R
+drafts/

@@ -37,30 +37,36 @@ Additionally, the full HS heading 2404 was retained for validation purposes, whi
 
 The principal market indicator was defined as the annual import value in current US dollars reported by the importing country from partner “World”. Imports were selected as the primary proxy for market size because they more closely reflect domestic product availability and market absorption than exports, which may capture production hubs, re-exports, or contract manufacturing unrelated to domestic consumption.
 
-For country `c` and year `t`, the basic market proxy was defined as:
+For country `c`, year `t` and market `M` the basic market proxy was defined as:
 
 $$
-market\_proxy_{ct}=import\_value\_usd_{ct}
+M_{ct}^{\mathrm{proxy}} = I_{ct}^{\mathrm{USD}}
 $$
 
-Market dynamics were measured using both logarithmic annual growth and indexed growth relative to the 2022 baseline:
+Market dynamics were measured using both logarithmic annual growth `G` and indexed growth relative to the 2022 baseline:
 
 $$
-growth_{ct}=\log(1+market\_proxy_{ct})-\log(1+market\_proxy_{c,t-1})
-$$
-
-$$
-index_{ct}=100\times\frac{market\_proxy_{ct}}{market\_proxy_{c,2022}}
-$$
-
-To facilitate cross-country comparisons, additional normalization measures were calculated:
-
-$$
-per\_capita_{ct}=\frac{market\_proxy_{ct}}{population_{ct}}
+G_{ct}=\log(1+M_{ct}^\mathrm{proxy})-
+\log(1+M_{c,t-1}^\mathrm{proxy})
 $$
 
 $$
-share\_tobacco_{ct}=\frac{import\_value\_2404_{ct}}{import\_value\_2402_{ct}+import\_value\_2403_{ct}+import\_value\_2404_{ct}}
+index_{ct}=100\times\frac{M_{ct}^\mathrm{proxy}}
+{M_{c,2022}^\mathrm{proxy}}
+$$
+
+To facilitate cross-country comparisons, additional normalization measures were calculated, per capita `PC` and share tobacco `ST`:
+
+$$
+PC_{ct}=\frac{M_{ct}^\mathrm{proxy}}{population_{ct}}
+$$
+
+$$
+ST_{ct}=\frac{
+  I_{ct}^{2404}}
+  {I_{ct}^{2402}
+  +I_{ct}^{2403}
+  +I_{ct}^{2404}}
 $$
 
 The main outcome indicators included:
@@ -93,10 +99,10 @@ Because reporting for 2025 may remain incomplete for some countries at the time 
 * missing, or
 * mirror-only.
 
-For countries lacking reporter-side import statistics, an alternative mirror estimate was constructed using partner-reported exports to the target country:
+For countries lacking reporter-side import statistics, an alternative mirror estimate was constructed using partner-reported exports `E` to the target country:
 
 $$
-mirror\_import_{ct}=\sum exports\_to_c
+I_{ct}^\mathrm{mirror}=\sum E_c
 $$
 
 Mirror statistics were maintained as a separate analytical series and were not automatically merged with reporter-declared import data.
@@ -157,3 +163,48 @@ Input proxy rows: 4182
 Dynamics rows: 4182 
 Import dynamics rows: 2342 
 Output: data/derived/comtrade_hs2404_dynamics_long.csv 
+
+
+### Data dictionary 
+
+for `data/derived/comtrade_hs2404_dynamics_long_2022_2025.rds`.
+
+| Variable                    | Description                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------ |
+| `reporter_code`             | UN Comtrade numeric code of the reporting country/economy.                                       |
+| `reporter_iso`              | ISO alpha-3 code of the reporting country/economy.                                               |
+| `reporter_desc`             | Name of the reporting country/economy.                                                           |
+| `year`                      | Reference year, 2022-2025.                                                                       |
+| `flow_code`                 | Trade flow code: `M` import, `X` export, `RM` re-import, `RX` re-export.                         |
+| `flow_desc`                 | Text description of the trade flow.                                                              |
+| `proxy`                     | Product proxy identifier: single HS code (`240411`, `240412`, etc.) or basket (`core`, `broad`). |
+| `proxy_codes`               | HS codes included in the proxy.                                                                  |
+| `value_usd`                 | Trade value in current USD, summed across codes included in the proxy.                           |
+| `value_usd_log1p`           | `log(1 + value_usd)`. Main transformed level used for dynamics.                                  |
+| `value_usd_lag`             | Previous observed year’s `value_usd` within the same reporter-flow-proxy series.                 |
+| `yoy_log1p_change`          | Year-on-year change in `log(1 + value_usd)`.                                                     |
+| `yoy_pct_change`            | Year-on-year percent change: `value_usd / value_usd_lag - 1`, only when lag is positive.         |
+| `value_usd_2022`            | Baseline 2022 value for the same reporter-flow-proxy series.                                     |
+| `index_2022_100`            | Index with 2022 equal to 100: `100 * value_usd / value_usd_2022`.                                |
+| `log1p_change_from_2022`    | Difference between current `log(1 + value_usd)` and 2022 `log(1 + value_usd)`.                   |
+| `has_2022_base`             | Whether the reporter-flow-proxy series has a positive 2022 baseline.                             |
+| `dynamics_status`           | Status of the observation: `base_2022`, `indexed_to_2022`, or `no_2022_base`.                    |
+| `n_codes_expected`          | Number of HS codes expected in the proxy definition.                                             |
+| `n_codes_present`           | Number of HS codes actually present in the data for this observation.                            |
+| `code_coverage`             | `n_codes_present / n_codes_expected`.                                                            |
+| `codes_present`             | Comma-separated list of HS codes present in the observation.                                     |
+| `qty`                       | Sum of reported primary quantity, if available.                                                  |
+| `alt_qty`                   | Sum of alternative quantity, if available.                                                       |
+| `net_weight_kg`             | Sum of net weight in kilograms, if available.                                                    |
+| `n_rows`                    | Number of raw HS-code rows used to build the proxy observation.                                  |
+| `n_warning_rows`            | Number of component rows with non-critical warning flags.                                        |
+| `n_any_anomaly_rows`        | Number of component rows with any anomaly or warning flag.                                       |
+| `n_unit_value_outlier_rows` | Number of component rows flagged for unit value outliers or jumps.                               |
+| `n_unit_change_rows`        | Number of component rows flagged for changes in reported quantity units.                         |
+| `unit_value_qty`            | Proxy-level value per primary quantity unit: `value_usd / qty`.                                  |
+| `unit_value_alt_qty`        | Proxy-level value per alternative quantity unit: `value_usd / alt_qty`.                          |
+| `unit_value_net_weight`     | Proxy-level value per kilogram: `value_usd / net_weight_kg`.                                     |
+| `value_usd_log1p_lag`       | Previous observed year’s `log(1 + value_usd)` within the same series.                            |
+| `value_usd_log1p_2022`      | Baseline 2022 `log(1 + value_usd)` for the same series.                                          |
+
+
