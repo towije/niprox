@@ -80,7 +80,13 @@ The main outcome indicators included:
 
 ### Treatment of quantities and unit values
 
-Trade value in current US dollars was treated as the primary analytical measure. Reported quantities and net weights were used only as supplementary validation indicators because countries may report HS 2404 products using heterogeneous quantity units. In addition, changes in product mix may substantially alter unit prices without corresponding changes in physical consumption volumes.
+Trade value in current US dollars was retained as the nominal analytical measure. A parallel real-value measure was added by deflating current USD values with the annual average US CPI (`CPIAUCSL`) and expressing values in constant 2022 USD:
+
+$$
+value\_usd\_real\_2022 = \frac{value\_usd}{US\_CPI_t / US\_CPI_{2022}}
+$$
+
+The nominal series captures the current-dollar value of reported trade, while the real series is preferred for interpreting market dynamics net of US-dollar inflation. Reported quantities and net weights were used only as supplementary validation indicators because countries may report HS 2404 products using heterogeneous quantity units. In addition, changes in product mix may substantially alter unit prices without corresponding changes in physical consumption volumes.
 
 Quantity-based indicators were therefore used only after verifying:
 
@@ -116,15 +122,17 @@ The analytical pipeline consisted of the following stages:
 3. Construction of a raw country–year–flow–HS-code table without prior aggregation;
 4. Detection and flagging of anomalies, including missing values, zero-value records with positive quantities, abrupt unit-value changes, and quantity-unit inconsistencies;
 5. Aggregation into the narrow, core, and broad proxy definitions;
-6. Computation of logarithmic growth indicators and 2022-based indices;
-7. Separate reporting of complete and partial 2025 observations; and
-8. Benchmarking against HS 2402 and HS 2403 to evaluate whether growth in HS 2404 reflected structural substitution away from traditional tobacco products.
+6. Deflation of nominal current USD values into constant 2022 USD using US CPI;
+7. Computation of nominal and real logarithmic growth indicators and 2022-based indices;
+8. Separate reporting of complete and partial 2025 observations; and
+9. Benchmarking against HS 2402 and HS 2403 to evaluate whether growth in HS 2404 reflected structural substitution away from traditional tobacco products.
 
 ### Derived analytical dataset
 
 The final analytical dataset consisted of a longitudinal country-year-flow-proxy panel including:
 
 * trade values in current USD;
+* trade values in constant 2022 USD;
 * logarithmic transformations;
 * lagged values;
 * year-on-year percentage and logarithmic changes;
@@ -158,6 +166,13 @@ Input rows: 2788
 Proxy rows: 4182 
 Output: data/derived/comtrade_hs2404_proxies_long.csv 
 
+#### Deflation
+
+Input proxy rows: 4182 
+Deflated proxy rows: 4182 
+Base year: 2022 
+Output: data/derived/comtrade_hs2404_proxies_long_deflated.csv 
+
 #### Dynamics
 Input proxy rows: 4182 
 Dynamics rows: 4182 
@@ -167,7 +182,7 @@ Output: data/derived/comtrade_hs2404_dynamics_long.csv
 
 ### Data dictionary 
 
-for `data/derived/comtrade_hs2404_dynamics_long_2022_2025.rds`.
+for `data/derived/comtrade_hs2404_dynamics_long.rds`.
 
 | Variable                    | Description                                                                                      |
 | --------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -206,5 +221,4 @@ for `data/derived/comtrade_hs2404_dynamics_long_2022_2025.rds`.
 | `unit_value_net_weight`     | Proxy-level value per kilogram: `value_usd / net_weight_kg`.                                     |
 | `value_usd_log1p_lag`       | Previous observed year’s `log(1 + value_usd)` within the same series.                            |
 | `value_usd_log1p_2022`      | Baseline 2022 `log(1 + value_usd)` for the same series.                                          |
-
 

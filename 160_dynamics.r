@@ -4,11 +4,11 @@
 
 library(data.table)
 
-in_file <- file.path("data", "derived", "comtrade_hs2404_proxies_long.rds")
+in_file <- file.path("data", "derived", "comtrade_hs2404_proxies_long_deflated.rds")
 out_dir <- file.path("data", "derived")
 
 if (!file.exists(in_file)) {
-  stop("Run 150-proxies_v.r first. Missing: ", in_file)
+  stop("Run 170_deflate_values.r first. Missing: ", in_file)
 }
 
 proxies <- readRDS(in_file)
@@ -17,7 +17,8 @@ period_tag <- sprintf("%s_%s", min(proxies$year, na.rm = TRUE), max(proxies$year
 required_cols <- c(
   "reporter_code", "reporter_iso", "reporter_desc", "year", "flow_code",
   "flow_desc", "proxy", "proxy_codes", "value_usd", "code_coverage",
-  "n_warning_rows", "n_unit_value_outlier_rows"
+  "n_warning_rows", "n_unit_value_outlier_rows", "value_usd_real_2022",
+  "usd_cpi_deflator_to_base"
 )
 missing_cols <- setdiff(required_cols, names(proxies))
 if (length(missing_cols)) {
@@ -29,7 +30,11 @@ old_dynamic_cols <- intersect(
   names(dynamics),
   c(
     "value_usd_lag", "value_usd_yoy_log_growth", "value_usd_yoy_pct_growth",
-    "value_index_2022_100", "value_usd_2022", "value_usd_log1p"
+    "value_index_2022_100", "value_usd_2022", "value_usd_log1p",
+    "value_usd_real_2022_log1p", "value_usd_real_2022_lag",
+    "real_yoy_log1p_change", "real_yoy_pct_change",
+    "value_usd_real_2022_base", "real_index_2022_100",
+    "real_log1p_change_from_2022"
   )
 )
 if (length(old_dynamic_cols)) {
@@ -40,12 +45,21 @@ setorder(dynamics, reporter_code, flow_code, proxy, year)
 dynamics[, `:=`(
   value_usd_log1p = log1p(value_usd),
   value_usd_lag = shift(value_usd),
-  value_usd_log1p_lag = shift(log1p(value_usd))
+  value_usd_log1p_lag = shift(log1p(value_usd)),
+  value_usd_real_2022_log1p = log1p(value_usd_real_2022),
+  value_usd_real_2022_lag = shift(value_usd_real_2022),
+  value_usd_real_2022_log1p_lag = shift(log1p(value_usd_real_2022))
 ), by = .(reporter_code, flow_code, proxy)]
 
 dynamics[, `:=`(
   yoy_log1p_change = value_usd_log1p - value_usd_log1p_lag,
-  yoy_pct_change = fifelse(!is.na(value_usd_lag) & value_usd_lag > 0, value_usd / value_usd_lag - 1, NA_real_)
+  yoy_pct_change = fifelse(!is.na(value_usd_lag) & value_usd_lag > 0, value_usd / value_usd_lag - 1, NA_real_),
+  real_yoy_log1p_change = value_usd_real_2022_log1p - value_usd_real_2022_log1p_lag,
+  real_yoy_pct_change = fifelse(
+    !is.na(value_usd_real_2022_lag) & value_usd_real_2022_lag > 0,
+    value_usd_real_2022 / value_usd_real_2022_lag - 1,
+    NA_real_
+  )
 )]
 
 base_2022 <- dynamics[year == 2022, .(
@@ -53,12 +67,20 @@ base_2022 <- dynamics[year == 2022, .(
   flow_code,
   proxy,
   value_usd_2022 = value_usd,
-  value_usd_log1p_2022 = value_usd_log1p
+  value_usd_log1p_2022 = value_usd_log1p,
+  value_usd_real_2022_base = value_usd_real_2022,
+  value_usd_real_2022_log1p_base = value_usd_real_2022_log1p
 )]
 dynamics <- merge(dynamics, base_2022, by = c("reporter_code", "flow_code", "proxy"), all.x = TRUE)
 dynamics[, `:=`(
   index_2022_100 = fifelse(!is.na(value_usd_2022) & value_usd_2022 > 0, 100 * value_usd / value_usd_2022, NA_real_),
   log1p_change_from_2022 = value_usd_log1p - value_usd_log1p_2022,
+  real_index_2022_100 = fifelse(
+    !is.na(value_usd_real_2022_base) & value_usd_real_2022_base > 0,
+    100 * value_usd_real_2022 / value_usd_real_2022_base,
+    NA_real_
+  ),
+  real_log1p_change_from_2022 = value_usd_real_2022_log1p - value_usd_real_2022_log1p_base,
   has_2022_base = !is.na(value_usd_2022) & value_usd_2022 > 0
 )]
 
@@ -71,15 +93,23 @@ dynamics[, `:=`(
 
 setcolorder(dynamics, c(
   "reporter_code", "reporter_iso", "reporter_desc", "year", "flow_code",
-  "flow_desc", "proxy", "proxy_codes", "value_usd", "value_usd_log1p",
-  "value_usd_lag", "yoy_log1p_change", "yoy_pct_change", "value_usd_2022",
-  "index_2022_100", "log1p_change_from_2022", "has_2022_base",
+  "flow_desc", "proxy", "proxy_codes", "value_usd", "value_usd_real_2022",
+  "usd_cpi_deflator_to_base", "value_usd_log1p", "value_usd_real_2022_log1p",
+  "value_usd_lag", "value_usd_real_2022_lag", "yoy_log1p_change",
+  "real_yoy_log1p_change", "yoy_pct_change", "real_yoy_pct_change",
+  "value_usd_2022", "value_usd_real_2022_base", "index_2022_100",
+  "real_index_2022_100", "log1p_change_from_2022",
+  "real_log1p_change_from_2022", "has_2022_base",
   "dynamics_status",
   setdiff(names(dynamics), c(
     "reporter_code", "reporter_iso", "reporter_desc", "year", "flow_code",
-    "flow_desc", "proxy", "proxy_codes", "value_usd", "value_usd_log1p",
-    "value_usd_lag", "yoy_log1p_change", "yoy_pct_change", "value_usd_2022",
-    "index_2022_100", "log1p_change_from_2022", "has_2022_base",
+    "flow_desc", "proxy", "proxy_codes", "value_usd", "value_usd_real_2022",
+    "usd_cpi_deflator_to_base", "value_usd_log1p", "value_usd_real_2022_log1p",
+    "value_usd_lag", "value_usd_real_2022_lag", "yoy_log1p_change",
+    "real_yoy_log1p_change", "yoy_pct_change", "real_yoy_pct_change",
+    "value_usd_2022", "value_usd_real_2022_base", "index_2022_100",
+    "real_index_2022_100", "log1p_change_from_2022",
+    "real_log1p_change_from_2022", "has_2022_base",
     "dynamics_status"
   ))
 ))
@@ -87,7 +117,9 @@ setorder(dynamics, year, reporter_code, flow_code, proxy)
 
 aggregate_dynamics <- dynamics[, .(
   value_usd = sum(value_usd, na.rm = TRUE),
+  value_usd_real_2022 = sum(value_usd_real_2022, na.rm = TRUE),
   value_usd_log1p = log1p(sum(value_usd, na.rm = TRUE)),
+  value_usd_real_2022_log1p = log1p(sum(value_usd_real_2022, na.rm = TRUE)),
   n_reporters = uniqueN(reporter_code),
   n_reporters_with_2022_base = uniqueN(reporter_code[has_2022_base == TRUE]),
   n_reporters_full_code_coverage = uniqueN(reporter_code[code_coverage == 1]),
@@ -97,18 +129,28 @@ aggregate_dynamics <- dynamics[, .(
 
 aggregate_dynamics[, `:=`(
   value_usd_lag = shift(value_usd),
-  value_usd_log1p_lag = shift(value_usd_log1p)
+  value_usd_log1p_lag = shift(value_usd_log1p),
+  value_usd_real_2022_lag = shift(value_usd_real_2022),
+  value_usd_real_2022_log1p_lag = shift(value_usd_real_2022_log1p)
 ), by = .(flow_code, proxy)]
 aggregate_dynamics[, `:=`(
   yoy_log1p_change = value_usd_log1p - value_usd_log1p_lag,
-  yoy_pct_change = fifelse(!is.na(value_usd_lag) & value_usd_lag > 0, value_usd / value_usd_lag - 1, NA_real_)
+  yoy_pct_change = fifelse(!is.na(value_usd_lag) & value_usd_lag > 0, value_usd / value_usd_lag - 1, NA_real_),
+  real_yoy_log1p_change = value_usd_real_2022_log1p - value_usd_real_2022_log1p_lag,
+  real_yoy_pct_change = fifelse(
+    !is.na(value_usd_real_2022_lag) & value_usd_real_2022_lag > 0,
+    value_usd_real_2022 / value_usd_real_2022_lag - 1,
+    NA_real_
+  )
 )]
 
 aggregate_base_2022 <- aggregate_dynamics[year == 2022, .(
   flow_code,
   proxy,
   aggregate_value_usd_2022 = value_usd,
-  aggregate_value_usd_log1p_2022 = value_usd_log1p
+  aggregate_value_usd_log1p_2022 = value_usd_log1p,
+  aggregate_value_usd_real_2022_base = value_usd_real_2022,
+  aggregate_value_usd_real_2022_log1p_base = value_usd_real_2022_log1p
 )]
 aggregate_dynamics <- merge(aggregate_dynamics, aggregate_base_2022, by = c("flow_code", "proxy"), all.x = TRUE)
 aggregate_dynamics[, `:=`(
@@ -117,7 +159,13 @@ aggregate_dynamics[, `:=`(
     100 * value_usd / aggregate_value_usd_2022,
     NA_real_
   ),
-  aggregate_log1p_change_from_2022 = value_usd_log1p - aggregate_value_usd_log1p_2022
+  aggregate_log1p_change_from_2022 = value_usd_log1p - aggregate_value_usd_log1p_2022,
+  aggregate_real_index_2022_100 = fifelse(
+    !is.na(aggregate_value_usd_real_2022_base) & aggregate_value_usd_real_2022_base > 0,
+    100 * value_usd_real_2022 / aggregate_value_usd_real_2022_base,
+    NA_real_
+  ),
+  aggregate_real_log1p_change_from_2022 = value_usd_real_2022_log1p - aggregate_value_usd_real_2022_log1p_base
 )]
 setorder(aggregate_dynamics, year, flow_code, proxy)
 
@@ -127,7 +175,13 @@ import_aggregate_dynamics <- aggregate_dynamics[flow_code == "M"]
 dynamics_wide <- dcast(
   dynamics,
   reporter_code + reporter_iso + reporter_desc + year + flow_code + flow_desc ~ proxy,
-  value.var = c("value_usd", "value_usd_log1p", "yoy_log1p_change", "index_2022_100", "log1p_change_from_2022")
+  value.var = c(
+    "value_usd", "value_usd_real_2022", "value_usd_log1p",
+    "value_usd_real_2022_log1p", "yoy_log1p_change",
+    "real_yoy_log1p_change", "index_2022_100",
+    "real_index_2022_100", "log1p_change_from_2022",
+    "real_log1p_change_from_2022"
+  )
 )
 
 dynamics_long_csv <- file.path(out_dir, "comtrade_hs2404_dynamics_long.csv")

@@ -25,6 +25,7 @@ Rscript 110-get_Comtrade.r
 Rscript 130-raw_table.r
 Rscript 140-cleanig.r
 Rscript 150-proxies_v.r
+Rscript 170_deflate_values.r
 Rscript 160_dynamics.r
 ```
 
@@ -42,6 +43,7 @@ The `data/` directory is intentionally excluded from Git. Scripts write stable o
 - `data/derived/comtrade_hs2404_raw_table.rds`
 - `data/derived/comtrade_hs2404_clean_for_proxy.rds`
 - `data/derived/comtrade_hs2404_proxies_long.rds`
+- `data/derived/comtrade_hs2404_proxies_long_deflated.rds`
 - `data/derived/comtrade_hs2404_dynamics_long.rds`
 
 Raw Comtrade JSON cache files are also stored under `data/` and are not versioned.
