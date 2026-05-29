@@ -14,6 +14,7 @@ if (!file.exists(in_file)) {
 trade <- readRDS(in_file)
 period_tag <- sprintf("%s_%s", min(trade$year, na.rm = TRUE), max(trade$year, na.rm = TRUE))
 
+# Validate that all columns needed for one reporter-year-flow-HS row exist.
 required_cols <- c(
   "reporter_code", "reporter_iso", "reporter_desc", "year", "flow_code",
   "flow_desc", "partner_code", "partner_iso", "partner_desc", "cmd_code",
@@ -29,6 +30,7 @@ if (length(missing_cols)) {
   stop("Missing required columns in input: ", paste(missing_cols, collapse = ", "))
 }
 
+# Keep only total partner2/customs/mode-of-transport rows to avoid duplicate keys.
 raw_table <- trade[
   partner_code == 0 &
     partner2Code == 0 &
@@ -75,6 +77,7 @@ raw_table <- trade[
   )
 ]
 
+# Standardize types before deriving product labels and unit values.
 raw_table[, `:=`(
   year = as.integer(year),
   reporter_code = as.integer(reporter_code),
@@ -92,6 +95,7 @@ raw_table[, `:=`(
   gross_weight_kg = as.numeric(gross_weight_kg)
 )]
 
+# Add product-scope labels and unit-value diagnostics.
 raw_table[, `:=`(
   hs4 = substr(cmd_code, 1, 4),
   hs6 = cmd_code,
@@ -105,6 +109,8 @@ raw_table[, `:=`(
 )]
 
 key_cols <- c("reporter_code", "year", "flow_code", "cmd_code")
+
+# Stop early if the intended analytical key is not unique.
 dup_keys <- raw_table[, .N, by = key_cols][N > 1]
 if (nrow(dup_keys)) {
   duplicate_file <- file.path(out_dir, "comtrade_hs2404_raw_table_duplicate_keys.csv")
@@ -124,6 +130,7 @@ setcolorder(raw_table, c(
   ))
 ))
 
+# Save stable outputs and range-stamped snapshots.
 out_csv <- file.path(out_dir, "comtrade_hs2404_raw_table.csv")
 out_rds <- file.path(out_dir, "comtrade_hs2404_raw_table.rds")
 fwrite(raw_table, out_csv)

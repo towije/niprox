@@ -1,5 +1,5 @@
 # ------------------------------------------------------------------------------
-# Lista dostępności country-year-flow-nomenclature dla HS 2022.
+# Availability: country-year-flow-nomenclature dla HS 2022.
 # ------------------------------------------------------------------------------
 
 library(data.table)
@@ -8,6 +8,8 @@ if (!requireNamespace("jsonlite", quietly = TRUE)) {
   stop("Package 'jsonlite' is required. Install it with install.packages('jsonlite').")
 }
 
+# Define a dynamic extraction window. Override with COMTRADE_START_YEAR and
+# COMTRADE_END_YEAR when rerunning historical or partial updates.
 start_year <- as.integer(Sys.getenv("COMTRADE_START_YEAR", "2022"))
 end_year <- as.integer(Sys.getenv("COMTRADE_END_YEAR", format(Sys.Date(), "%Y")))
 if (is.na(start_year) || is.na(end_year) || end_year < start_year) {
@@ -21,6 +23,7 @@ cl_code <- "HS"
 hs2022_code <- "H6"
 flow_codes <- c("M", "X", "RM", "RX")
 
+# Keep raw API responses separate from normalized derived outputs.
 raw_dir <- file.path("data", "raw", "comtrade")
 out_dir <- file.path("data", "derived")
 dir.create(raw_dir, recursive = TRUE, showWarnings = FALSE)
@@ -28,11 +31,14 @@ dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 comtrade_key <- Sys.getenv("COMTRADE_KEY")
 endpoint <- if (nzchar(comtrade_key)) "data" else "public"
+
+# UN Comtrade availability endpoint for annual commodity trade under HS.
 base_url <- sprintf(
   "https://comtradeapi.un.org/%s/v1/getDa/%s/%s/%s",
   endpoint, type_code, freq_code, cl_code
 )
 
+# Fetch JSON with retry logic. Called only when the year-level cache is missing.
 fetch_json <- function(url, query = list(), tries = 4L, pause = 5) {
   query <- query[!vapply(query, is.null, logical(1))]
   if (length(query)) {
@@ -68,6 +74,7 @@ fetch_json <- function(url, query = list(), tries = 4L, pause = 5) {
   }
 }
 
+# Read one year from cache or download it once and cache the raw response.
 read_availability_year <- function(year) {
   cache_file <- file.path(raw_dir, sprintf("availability_%s_%s_%s_%s.json", type_code, freq_code, cl_code, year))
 
@@ -90,6 +97,7 @@ read_availability_year <- function(year) {
   dt[]
 }
 
+# Audit which year-level availability files existed before this run.
 cache_status <- data.table(
   year = years,
   cache_file = file.path(raw_dir, sprintf("availability_%s_%s_%s_%s.json", type_code, freq_code, cl_code, years))
@@ -98,6 +106,7 @@ cache_status[, cached_before_run := file.exists(cache_file)]
 
 availability_raw <- rbindlist(lapply(years, read_availability_year), fill = TRUE)
 
+# Harmonize selected API fields into local snake_case names.
 setnames(
   availability_raw,
   old = intersect(
@@ -137,6 +146,8 @@ flow_candidates <- list(
 flow_cols <- unique(unlist(flow_candidates))
 flow_cols <- intersect(flow_cols, names(availability_raw))
 
+# The current getDa response is dataset-level. If future responses expose flow
+# fields, use them; otherwise expand country-year datasets to target flows.
 if ("flowCode" %in% names(availability_raw) || "flowcode" %in% names(availability_raw)) {
   flow_col <- if ("flowCode" %in% names(availability_raw)) "flowCode" else "flowcode"
   availability <- copy(availability_raw)
@@ -187,6 +198,7 @@ preferred_cols <- c(
 setcolorder(availability, c(intersect(preferred_cols, names(availability)), setdiff(names(availability), preferred_cols)))
 setorder(availability, year, reporter_code, flow_code)
 
+# Write stable "latest" outputs and range-stamped snapshots.
 raw_csv <- file.path(out_dir, "comtrade_availability_raw.csv")
 hs_csv <- file.path(out_dir, "comtrade_availability_country_year_flow_hs.csv")
 hs_rds <- file.path(out_dir, "comtrade_availability_country_year_flow_hs.rds")

@@ -8,6 +8,7 @@ if (!requireNamespace("jsonlite", quietly = TRUE)) {
   stop("Package 'jsonlite' is required. Install it with install.packages('jsonlite').")
 }
 
+# Use the same dynamic year window as the availability script.
 start_year <- as.integer(Sys.getenv("COMTRADE_START_YEAR", "2022"))
 end_year <- as.integer(Sys.getenv("COMTRADE_END_YEAR", format(Sys.Date(), "%Y")))
 if (is.na(start_year) || is.na(end_year) || end_year < start_year) {
@@ -23,6 +24,7 @@ partner_world <- "0"
 cmd_codes <- c("240411", "240412", "240419", "240491", "240492", "240499")
 flow_codes <- c("M", "X", "RM", "RX")
 
+# Raw JSON cache is per reporter-year; derived outputs are rebuilt from cache.
 raw_dir <- file.path("data", "raw", "comtrade", "hs2404")
 out_dir <- file.path("data", "derived")
 dir.create(raw_dir, recursive = TRUE, showWarnings = FALSE)
@@ -43,6 +45,7 @@ if (!file.exists(availability_file)) {
   stop("Run 100-availability_list.r first. Missing: ", availability_file)
 }
 
+# Restrict downloads to reporter-years available under HS 2022.
 availability <- readRDS(availability_file)
 reporter_years <- unique(
   availability[
@@ -63,6 +66,7 @@ base_url <- sprintf(
 )
 request_pause <- as.numeric(Sys.getenv("COMTRADE_REQUEST_PAUSE", if (nzchar(comtrade_key)) "0.1" else "0.35"))
 
+# Fetch JSON with retry logic. Called only when a reporter-year cache is missing.
 fetch_json <- function(url, query = list(), tries = 4L, pause = 8) {
   query <- query[!vapply(query, is.null, logical(1))]
   if (length(query)) {
@@ -102,6 +106,7 @@ fetch_json <- function(url, query = list(), tries = 4L, pause = 8) {
   }
 }
 
+# Deterministic cache filename for the reporter-year request.
 cache_name <- function(reporter_code, year) {
   sprintf(
     "comtrade_%s_%s_%s_reporter_%s_year_%s_partner_%s_cmd_%s_flow_%s.json",
@@ -116,10 +121,12 @@ cache_name <- function(reporter_code, year) {
   )
 }
 
+# Audit which reporter-year requests were already cached before this run.
 request_plan <- copy(reporter_years)
 request_plan[, cache_file := file.path(raw_dir, cache_name(reporter_code, year))]
 request_plan[, cached_before_run := file.exists(cache_file)]
 
+# Read one reporter-year from cache or download it from Comtrade.
 read_trade_reporter_year <- function(reporter_code, year) {
   cache_file <- file.path(raw_dir, cache_name(reporter_code, year))
 
@@ -158,6 +165,7 @@ read_trade_reporter_year <- function(reporter_code, year) {
   dt[]
 }
 
+# Combine all reporter-year responses into one raw table.
 trade_raw <- rbindlist(
   mapply(
     read_trade_reporter_year,
@@ -172,6 +180,7 @@ if (!nrow(trade_raw)) {
   stop("No Comtrade rows returned for HS 2404 basket.")
 }
 
+# Harmonize selected Comtrade response fields into local snake_case names.
 setnames(
   trade_raw,
   old = intersect(
@@ -222,6 +231,8 @@ setnames(
 )
 
 trade <- copy(trade_raw)
+
+# Add local flags confirming the returned data match the requested scope.
 trade[, `:=`(
   year = as.integer(year),
   reporter_code = as.integer(reporter_code),
@@ -247,6 +258,7 @@ preferred_cols <- c(
 setcolorder(trade, c(intersect(preferred_cols, names(trade)), setdiff(names(trade), preferred_cols)))
 setorder(trade, year, reporter_code, flow_code, cmd_code)
 
+# Write stable outputs and range-stamped snapshots.
 raw_csv <- file.path(out_dir, "comtrade_hs2404_raw.csv")
 world_csv <- file.path(out_dir, "comtrade_hs2404_world_flows.csv")
 world_rds <- file.path(out_dir, "comtrade_hs2404_world_flows.rds")

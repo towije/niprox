@@ -7,13 +7,15 @@ library(data.table)
 in_file <- file.path("data", "derived", "comtrade_hs2404_proxies_long_deflated.rds")
 out_dir <- file.path("data", "derived")
 
+# Use deflated proxies so nominal and real dynamics are produced together.
 if (!file.exists(in_file)) {
-  stop("Run 170_deflate_values.r first. Missing: ", in_file)
+  stop("Run 155_deflate_values.r first. Missing: ", in_file)
 }
 
 proxies <- readRDS(in_file)
 period_tag <- sprintf("%s_%s", min(proxies$year, na.rm = TRUE), max(proxies$year, na.rm = TRUE))
 
+# Validate the nominal, real and QA fields needed for dynamics.
 required_cols <- c(
   "reporter_code", "reporter_iso", "reporter_desc", "year", "flow_code",
   "flow_desc", "proxy", "proxy_codes", "value_usd", "code_coverage",
@@ -26,6 +28,8 @@ if (length(missing_cols)) {
 }
 
 dynamics <- copy(proxies)
+
+# Remove older dynamic columns so the script can be rerun safely.
 old_dynamic_cols <- intersect(
   names(dynamics),
   c(
@@ -42,6 +46,7 @@ if (length(old_dynamic_cols)) {
 }
 setorder(dynamics, reporter_code, flow_code, proxy, year)
 
+# Compute log(1+x) values and lagged nominal/real values by series.
 dynamics[, `:=`(
   value_usd_log1p = log1p(value_usd),
   value_usd_lag = shift(value_usd),
@@ -51,6 +56,7 @@ dynamics[, `:=`(
   value_usd_real_2022_log1p_lag = shift(log1p(value_usd_real_2022))
 ), by = .(reporter_code, flow_code, proxy)]
 
+# Compute year-on-year dynamics in log-point and percent terms.
 dynamics[, `:=`(
   yoy_log1p_change = value_usd_log1p - value_usd_log1p_lag,
   yoy_pct_change = fifelse(!is.na(value_usd_lag) & value_usd_lag > 0, value_usd / value_usd_lag - 1, NA_real_),
@@ -62,6 +68,7 @@ dynamics[, `:=`(
   )
 )]
 
+# Attach 2022 bases and calculate nominal and real indices.
 base_2022 <- dynamics[year == 2022, .(
   reporter_code,
   flow_code,
@@ -84,6 +91,7 @@ dynamics[, `:=`(
   has_2022_base = !is.na(value_usd_2022) & value_usd_2022 > 0
 )]
 
+# Label rows depending on whether a valid 2022 base exists.
 dynamics[, `:=`(
   dynamics_status = fifelse(
     year == 2022 & has_2022_base, "base_2022",
@@ -91,6 +99,7 @@ dynamics[, `:=`(
   )
 )]
 
+# Put the main dynamics fields first in the output table.
 setcolorder(dynamics, c(
   "reporter_code", "reporter_iso", "reporter_desc", "year", "flow_code",
   "flow_desc", "proxy", "proxy_codes", "value_usd", "value_usd_real_2022",
@@ -115,6 +124,7 @@ setcolorder(dynamics, c(
 ))
 setorder(dynamics, year, reporter_code, flow_code, proxy)
 
+# Build global aggregate dynamics by summing reporter values first.
 aggregate_dynamics <- dynamics[, .(
   value_usd = sum(value_usd, na.rm = TRUE),
   value_usd_real_2022 = sum(value_usd_real_2022, na.rm = TRUE),
@@ -127,6 +137,7 @@ aggregate_dynamics <- dynamics[, .(
   n_unit_value_outlier_rows = sum(n_unit_value_outlier_rows, na.rm = TRUE)
 ), by = .(year, flow_code, flow_desc, proxy)][order(flow_code, proxy, year)]
 
+# Add lagged aggregate values and year-on-year aggregate growth.
 aggregate_dynamics[, `:=`(
   value_usd_lag = shift(value_usd),
   value_usd_log1p_lag = shift(value_usd_log1p),
@@ -144,6 +155,7 @@ aggregate_dynamics[, `:=`(
   )
 )]
 
+# Attach aggregate 2022 bases and calculate aggregate indices.
 aggregate_base_2022 <- aggregate_dynamics[year == 2022, .(
   flow_code,
   proxy,
@@ -169,9 +181,11 @@ aggregate_dynamics[, `:=`(
 )]
 setorder(aggregate_dynamics, year, flow_code, proxy)
 
+# Keep import-specific outputs because imports are the main availability proxy.
 import_dynamics <- dynamics[flow_code == "M"]
 import_aggregate_dynamics <- aggregate_dynamics[flow_code == "M"]
 
+# Create a wide convenience table with one column group per proxy.
 dynamics_wide <- dcast(
   dynamics,
   reporter_code + reporter_iso + reporter_desc + year + flow_code + flow_desc ~ proxy,
@@ -193,6 +207,7 @@ aggregate_rds <- file.path(out_dir, "comtrade_hs2404_dynamics_aggregate.rds")
 import_long_csv <- file.path(out_dir, "comtrade_hs2404_import_dynamics_long.csv")
 import_aggregate_csv <- file.path(out_dir, "comtrade_hs2404_import_dynamics_aggregate.csv")
 
+# Write stable output names used by reporting and sensitivity scripts.
 fwrite(dynamics, dynamics_long_csv)
 saveRDS(dynamics, dynamics_long_rds)
 fwrite(dynamics_wide, dynamics_wide_csv)
@@ -202,6 +217,7 @@ saveRDS(aggregate_dynamics, aggregate_rds)
 fwrite(import_dynamics, import_long_csv)
 fwrite(import_aggregate_dynamics, import_aggregate_csv)
 
+# Also write period-tagged snapshots for reproducibility.
 fwrite(dynamics, file.path(out_dir, sprintf("comtrade_hs2404_dynamics_long_%s.csv", period_tag)))
 saveRDS(dynamics, file.path(out_dir, sprintf("comtrade_hs2404_dynamics_long_%s.rds", period_tag)))
 fwrite(dynamics_wide, file.path(out_dir, sprintf("comtrade_hs2404_dynamics_wide_%s.csv", period_tag)))
@@ -211,6 +227,7 @@ saveRDS(aggregate_dynamics, file.path(out_dir, sprintf("comtrade_hs2404_dynamics
 fwrite(import_dynamics, file.path(out_dir, sprintf("comtrade_hs2404_import_dynamics_long_%s.csv", period_tag)))
 fwrite(import_aggregate_dynamics, file.path(out_dir, sprintf("comtrade_hs2404_import_dynamics_aggregate_%s.csv", period_tag)))
 
+# Print a compact run summary.
 cat("Input proxy rows:", nrow(proxies), "\n")
 cat("Dynamics rows:", nrow(dynamics), "\n")
 cat("Import dynamics rows:", nrow(import_dynamics), "\n")

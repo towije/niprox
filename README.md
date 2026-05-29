@@ -25,8 +25,9 @@ Rscript 110-get_Comtrade.r
 Rscript 130-raw_table.r
 Rscript 140-cleanig.r
 Rscript 150-proxies_v.r
-Rscript 170_deflate_values.r
+Rscript 155_deflate_values.r
 Rscript 160_dynamics.r
+Rscript 180_flow_sensitivity.r
 ```
 
 The default year range starts in 2022 and ends in the current calendar year. Override it without editing code:
@@ -45,8 +46,24 @@ The `data/` directory is intentionally excluded from Git. Scripts write stable o
 - `data/derived/comtrade_hs2404_proxies_long.rds`
 - `data/derived/comtrade_hs2404_proxies_long_deflated.rds`
 - `data/derived/comtrade_hs2404_dynamics_long.rds`
+- `data/derived/comtrade_hs2404_flow_sensitivity_long.rds`
+- `data/derived/comtrade_hs2404_exporter_rank_total.csv`
+- `data/derived/comtrade_hs2404_re_export_hub_rank.csv`
 
 Raw Comtrade JSON cache files are also stored under `data/` and are not versioned.
+
+## Optional Literature And Production Inputs
+
+The flow sensitivity module can use manually curated inputs:
+
+- `config/snp_producer_countries_literature.csv` for literature-identified producer countries.
+- `config/snp_production_data.csv` for production values or volumes where available.
+
+If production data are supplied, the pipeline also computes an apparent consumption indicator:
+
+```text
+imports + domestic production - exports - re-exports
+```
 
 ## Documentation
 
