@@ -10,6 +10,7 @@ source("000-header.R")
 d1 <- readRDS("data/derived/comtrade_hs2404_dynamics_long.rds")
 source("200_make_real_index_table.r")
 
+
 # ------------------------------------------------------------------------------
 # Global import value
 # ------------------------------------------------------------------------------
@@ -47,7 +48,6 @@ p1 <- function(iso, prox) {
       x = NULL,
       y = "USD"
     ) +
-    scale_y
   theme_kac()
 }
 

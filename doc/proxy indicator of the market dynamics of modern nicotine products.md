@@ -210,52 +210,9 @@ These measures enabled both cross-sectional and longitudinal analyses of the eme
 - Exporter rank rows: 553 
 - Output: data/derived/comtrade_hs2404_flow_sensitivity_long.csv 
 
+### Data dictionaries
 
-### Data dictionary 
-
-for `data/derived/comtrade_hs2404_dynamics_long.rds`.
-
-| Variable                    | Description                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------ |
-| `reporter_code`             | UN Comtrade numeric code of the reporting country/economy.                                       |
-| `reporter_iso`              | ISO alpha-3 code of the reporting country/economy.                                               |
-| `reporter_desc`             | Name of the reporting country/economy.                                                           |
-| `year`                      | Reference year, 2022-2025.                                                                       |
-| `flow_code`                 | Trade flow code: `M` import, `X` export, `RM` re-import, `RX` re-export.                         |
-| `flow_desc`                 | Text description of the trade flow.                                                              |
-| `proxy`                     | Product proxy identifier: single HS code (`240411`, `240412`, etc.) or basket (`core`, `broad`). |
-| `proxy_codes`               | HS codes included in the proxy.                                                                  |
-| `value_usd`                 | Trade value in current USD, summed across codes included in the proxy.                           |
-| `value_usd_log1p`           | `log(1 + value_usd)`. Main transformed level used for dynamics.                                  |
-| `value_usd_lag`             | Previous observed year’s `value_usd` within the same reporter-flow-proxy series.                 |
-| `yoy_log1p_change`          | Year-on-year change in `log(1 + value_usd)`.                                                     |
-| `yoy_pct_change`            | Year-on-year percent change: `value_usd / value_usd_lag - 1`, only when lag is positive.         |
-| `value_usd_2022`            | Baseline 2022 value for the same reporter-flow-proxy series.                                     |
-| `index_2022_100`            | Index with 2022 equal to 100: `100 * value_usd / value_usd_2022`.                                |
-| `log1p_change_from_2022`    | Difference between current `log(1 + value_usd)` and 2022 `log(1 + value_usd)`.                   |
-| `has_2022_base`             | Whether the reporter-flow-proxy series has a positive 2022 baseline.                             |
-| `dynamics_status`           | Status of the observation: `base_2022`, `indexed_to_2022`, or `no_2022_base`.                    |
-| `n_codes_expected`          | Number of HS codes expected in the proxy definition.                                             |
-| `n_codes_present`           | Number of HS codes actually present in the data for this observation.                            |
-| `code_coverage`             | `n_codes_present / n_codes_expected`.                                                            |
-| `codes_present`             | Comma-separated list of HS codes present in the observation.                                     |
-| `qty`                       | Sum of reported primary quantity, if available.                                                  |
-| `alt_qty`                   | Sum of alternative quantity, if available.                                                       |
-| `net_weight_kg`             | Sum of net weight in kilograms, if available.                                                    |
-| `n_rows`                    | Number of raw HS-code rows used to build the proxy observation.                                  |
-| `n_warning_rows`            | Number of component rows with non-critical warning flags.                                        |
-| `n_any_anomaly_rows`        | Number of component rows with any anomaly or warning flag.                                       |
-| `n_unit_value_outlier_rows` | Number of component rows flagged for unit value outliers or jumps.                               |
-| `n_unit_change_rows`        | Number of component rows flagged for changes in reported quantity units.                         |
-| `unit_value_qty`            | Proxy-level value per primary quantity unit: `value_usd / qty`.                                  |
-| `unit_value_alt_qty`        | Proxy-level value per alternative quantity unit: `value_usd / alt_qty`.                          |
-| `unit_value_net_weight`     | Proxy-level value per kilogram: `value_usd / net_weight_kg`.                                     |
-| `value_usd_log1p_lag`       | Previous observed year’s `log(1 + value_usd)` within the same series.                            |
-| `value_usd_log1p_2022`      | Baseline 2022 `log(1 + value_usd)` for the same series.                                          |
-
-### Data dictionaries for flow sensitivity module
-
-#### `data/derived/comtrade_hs2404_flow_sensitivity_long.csv`
+#### Table 1. `data/derived/comtrade_hs2404_flow_sensitivity_long.csv`
 
 Long-format table of alternative flow-based indicators. It keeps reporter-side imports as the main market availability proxy and adds exports, re-exports, re-imports, net imports, and optionally apparent consumption where production data are available.
 
@@ -283,7 +240,7 @@ Long-format table of alternative flow-based indicators. It keeps reporter-side i
 | `index_2022_100`            | Current-USD index with 2022 equal to 100.                                                                                                                                                           |
 | `real_index_2022_100`       | Constant-2022-USD index with 2022 equal to 100.                                                                                                                                                     |
 
-#### `data/derived/comtrade_hs2404_flow_values_wide.csv`
+#### Table 2. `data/derived/comtrade_hs2404_flow_values_wide.csv`
 
 Wide-format country-year-proxy table containing all four reporter-side trade flows and sensitivity calculations.
 
@@ -333,7 +290,7 @@ Wide-format country-year-proxy table containing all four reporter-side trade flo
 | `apparent_consumption_value_usd`           | `imports + domestic production - exports - re-exports`, calculated only where production data are available.         |
 | `apparent_consumption_value_usd_real_2022` | Apparent consumption in constant 2022 USD.                                                                           |
 
-#### `data/derived/comtrade_hs2404_exporter_rank_total.csv`
+#### Table 3. `data/derived/comtrade_hs2404_exporter_rank_total.csv`
 
 Exporter/producer signal ranked over all available years.
 
@@ -347,7 +304,7 @@ Exporter/producer signal ranked over all available years.
 | `years_with_exports`         | Number of years in which exports are observed.                        |
 | `export_rank_total`          | Rank within each proxy, ordered by total real export value.           |
 
-#### `data/derived/comtrade_hs2404_exporter_rank_latest.csv`
+#### Table 4. `data/derived/comtrade_hs2404_exporter_rank_latest.csv`
 
 Exporter/producer signal ranked in the latest available year for each proxy.
 
@@ -361,7 +318,7 @@ Exporter/producer signal ranked in the latest available year for each proxy.
 | `export_value_usd_real_2022` | Export value in constant 2022 USD in the latest available year.   |
 | `export_rank_latest`         | Rank within each proxy, ordered by latest-year real export value. |
 
-#### `data/derived/comtrade_hs2404_re_export_hub_rank.csv`
+#### Table 5. `data/derived/comtrade_hs2404_re_export_hub_rank.csv`
 
 Country-year-proxy table for identifying possible re-export hubs.
 
@@ -377,7 +334,7 @@ Country-year-proxy table for identifying possible re-export hubs.
 | `re_export_share_of_imports` | Re-exports divided by imports.                     |
 | `trade_hub_flag`             | `TRUE` when `re_export_share_of_imports >= 0.25`.  |
 
-#### `data/derived/comtrade_hs2404_producer_literature_validation.csv`
+#### Table 6. `data/derived/comtrade_hs2404_producer_literature_validation.csv`
 
 Validation table joining export-based rankings to the optional literature-based producer country list.
 
@@ -399,7 +356,7 @@ Validation table joining export-based rankings to the optional literature-based 
 
 ### Data dictionaries for producer input templates
 
-#### `config/snp_producer_countries_literature.csv`
+#### Table 7. `config/snp_producer_countries_literature.csv`
 
 Manual input template for producer countries identified from literature or industry sources. It should be curated manually; the pipeline does not infer literature evidence automatically.
 
@@ -412,7 +369,7 @@ Manual input template for producer countries identified from literature or indus
 | `source_url`            | URL, DOI, report link, or other persistent source identifier.                                              |
 | `notes`                 | Free-text notes on evidence strength, time coverage, company scope, or limitations.                        |
 
-#### `config/snp_production_data.csv`
+#### Table 8. `config/snp_production_data.csv`
 
 Manual input template for production values where credible production data are available. If this file is populated, `180_flow_sensitivity.r` computes production-augmented apparent consumption.
 

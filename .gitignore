@@ -1,5 +1,13 @@
 # Project data and local archives
-data/
+data/*
+!data/derived/
+data/derived/*
+!data/derived/comtrade_hs2404_flow_sensitivity_long.csv
+!data/derived/comtrade_hs2404_flow_values_wide.csv
+!data/derived/comtrade_hs2404_exporter_rank_total.csv
+!data/derived/comtrade_hs2404_exporter_rank_latest.csv
+!data/derived/comtrade_hs2404_re_export_hub_rank.csv
+!data/derived/comtrade_hs2404_producer_literature_validation.csv
 \!NIPROX_arch.zip
 
 # R session and history files

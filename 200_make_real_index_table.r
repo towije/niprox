@@ -2,6 +2,8 @@
 # Output for ISO
 # ------------------------------------------------------------------------------
 
+library(data.table)
+
 # Extract one country/product/flow series from the long dynamics table.
 make_real_index_table <- function(
   dt, iso, product_proxy = "240412", flow = "M"
