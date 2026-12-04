@@ -2,7 +2,7 @@
 # Comtrade Acquisition
 # ------------------------------------------------------------------------------
 
-source("000-header.R")
+library(data.table)
 
 if (!requireNamespace("jsonlite", quietly = TRUE)) {
   stop("Package 'jsonlite' is required. Install it with install.packages('jsonlite').")
@@ -47,13 +47,20 @@ if (!file.exists(availability_file)) {
 
 # Restrict downloads to reporter-years available under HS 2022.
 availability <- readRDS(availability_file)
+for (field in c("lastReleased", "datasetChecksum")) {
+  if (!field %in% names(availability)) availability[, (field) := NA_character_]
+  availability[, (field) := as.character(get(field))]
+}
 reporter_years <- unique(
   availability[
     is_hs2022 == TRUE & year %in% years,
-    .(reporter_code, reporter_desc, reporterISO, year)
+    .(reporter_code, reporter_desc, reporterISO, year, lastReleased, datasetChecksum)
   ]
 )
 setorder(reporter_years, year, reporter_code)
+if (anyDuplicated(reporter_years[, .(reporter_code, year)])) {
+  stop("Conflicting availability versions for the same reporter-year.")
+}
 if (!nrow(reporter_years)) {
   stop("No HS 2022 reporter-years available for requested years: ", paste(range(years), collapse = "-"))
 }
@@ -66,7 +73,7 @@ base_url <- sprintf(
 )
 request_pause <- as.numeric(Sys.getenv("COMTRADE_REQUEST_PAUSE", if (nzchar(comtrade_key)) "0.1" else "0.35"))
 
-# Fetch JSON with retry logic. Called only when a reporter-year cache is missing.
+# Fetch JSON only for missing or revised reporter-years.
 fetch_json <- function(url, query = list(), tries = 4L, pause = 8) {
   query <- query[!vapply(query, is.null, logical(1))]
   if (length(query)) {
@@ -125,14 +132,66 @@ cache_name <- function(reporter_code, year) {
 request_plan <- copy(reporter_years)
 request_plan[, cache_file := file.path(raw_dir, cache_name(reporter_code, year))]
 request_plan[, cached_before_run := file.exists(cache_file)]
+request_plan[, action := NA_character_]
+
+version_matches <- function(saved, current) {
+  fields <- c("lastReleased", "datasetChecksum")
+  # Missing version information cannot establish that the cache is current.
+  all(vapply(fields, function(field) {
+    a <- saved[[field]]
+    b <- current[[field]]
+    length(a) == 1L && length(b) == 1L && !is.na(a) && !is.na(b) &&
+      nzchar(as.character(a)) && nzchar(as.character(b)) &&
+      identical(as.character(a), as.character(b))
+  }, logical(1)))
+}
+
+write_cache <- function(json, cache_file) {
+  tmp <- tempfile(tmpdir = dirname(cache_file))
+  on.exit(unlink(tmp), add = TRUE)
+  jsonlite::write_json(json, tmp, pretty = TRUE, auto_unbox = TRUE, null = "null")
+  if (!file.rename(tmp, cache_file)) stop("Cannot replace cache: ", cache_file)
+}
+
+# Existing caches predate version metadata. Use the availability snapshot that
+# preceded their download, retained by script 100, when it is available.
+legacy_version <- function(reporter, year, cache_file) {
+  baseline <- file.path("data", "raw", "comtrade",
+                        sprintf("availability_%s_%s_%s_%s.baseline.json",
+                                type_code, freq_code, cl_code, year))
+  if (!file.exists(baseline) || file.info(baseline)$mtime > file.info(cache_file)$mtime) {
+    return(NULL)
+  }
+  rows <- as.data.table(jsonlite::fromJSON(baseline, flatten = TRUE)$data)
+  if (!all(c("reporterCode", "classificationCode", "lastReleased", "datasetChecksum") %in% names(rows))) {
+    return(NULL)
+  }
+  rows <- rows[reporterCode == reporter & classificationCode == hs2022_code]
+  if (nrow(rows) != 1L) return(NULL)
+  as.list(rows[, .(lastReleased, datasetChecksum)])
+}
 
 # Read one reporter-year from cache or download it from Comtrade.
 read_trade_reporter_year <- function(reporter_code, year) {
   cache_file <- file.path(raw_dir, cache_name(reporter_code, year))
+  idx <- which(request_plan$reporter_code == reporter_code & request_plan$year == year)
+  current_version <- as.list(request_plan[idx, .(lastReleased, datasetChecksum)])
+  json <- NULL
+  saved_version <- NULL
 
   if (file.exists(cache_file)) {
     json <- jsonlite::fromJSON(cache_file, flatten = TRUE)
+    saved_version <- json$niprox_cache_version
+    if (is.null(saved_version)) saved_version <- legacy_version(reporter_code, year, cache_file)
+  }
+  if (!is.null(json) && version_matches(saved_version, current_version)) {
+    request_plan[idx, action := "reused"]
+    if (is.null(json$niprox_cache_version)) {
+      json$niprox_cache_version <- current_version
+      write_cache(json, cache_file)
+    }
   } else {
+    request_plan[idx, action := if (file.exists(cache_file)) "refreshed" else "downloaded"]
     query <- list(
       reporterCode = reporter_code,
       period = year,
@@ -146,7 +205,9 @@ read_trade_reporter_year <- function(reporter_code, year) {
     if (nzchar(comtrade_key)) query[["subscription-key"]] <- comtrade_key
 
     json <- fetch_json(base_url, query = query)
-    jsonlite::write_json(json, cache_file, pretty = TRUE, auto_unbox = TRUE, null = "null")
+    if (!"data" %in% names(json)) stop("Missing data field in Comtrade response.")
+    json$niprox_cache_version <- current_version
+    write_cache(json, cache_file)
     Sys.sleep(request_pause)
   }
 
@@ -288,7 +349,9 @@ fwrite(summary_by_year_flow, file.path(out_dir, sprintf("comtrade_hs2404_world_f
 cat("Years:", paste(range(years), collapse = "-"), "\n")
 cat("Reporter-years requested:", nrow(reporter_years), "\n")
 cat("Reporter-years already cached:", request_plan[cached_before_run == TRUE, .N], "\n")
-cat("Reporter-years fetched this run:", request_plan[cached_before_run == FALSE, .N], "\n")
+cat("Reporter-years reused:", request_plan[action == "reused", .N], "\n")
+cat("Reporter-years newly downloaded:", request_plan[action == "downloaded", .N], "\n")
+cat("Reporter-years refreshed:", request_plan[action == "refreshed", .N], "\n")
 cat("Rows returned:", nrow(trade), "\n")
 cat("Endpoint:", base_url, "\n")
 cat("Output:", world_csv, "\n")

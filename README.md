@@ -52,6 +52,41 @@ The `data/` directory is intentionally excluded from Git. Scripts write stable o
 
 Raw Comtrade JSON cache files are also stored under `data/` and are not versioned.
 
+### Incremental updates
+
+Run `100-availability_list.r` followed by `110-get_Comtrade.r` to update the
+database. Script 100 refreshes availability for every year in the selected range.
+Script 110 downloads missing reporter-years and refreshes cached reporter-years
+when either `lastReleased` or `datasetChecksum` differs. Unchanged responses,
+including valid empty responses, are reused locally. Derived tables are rebuilt
+from these caches; run the remaining pipeline scripts to update the analysis.
+
+Version metadata is saved inside each trade JSON response. On the first update,
+script 100 preserves the old availability in `*.baseline.json` files. Script 110
+uses those snapshots to identify unchanged legacy caches when the snapshot
+predates the cached download. If the version cannot be established (including
+missing metadata), that reporter-year is downloaded again. Keep the baseline
+files until all legacy caches have been processed.
+
+Failed requests stop the run without replacing the affected cache. Each successful
+download is saved immediately, so rerunning resumes from the remaining work.
+The request-status CSV reports `reused`, `downloaded`, or `refreshed` per
+reporter-year. Use the full year range to rebuild the complete derived database:
+year overrides also restrict the rows written to the stable derived outputs.
+
+Offline regression checks: `Rscript tests/test_comtrade_incremental.R`.
+
+## Nicotine vaping extract
+
+After step 160, run `Rscript 220_extract_vaping.r` to extract HS 240412 imports
+for all available countries/territories and years. The script writes
+`data/derived/vaping_nicotine_240412_M.csv` and `.rds`, with one row per
+reporter-year. It includes the real index (2022 = 100), nominal USD value,
+value in 2022 USD, nominal index, and quality/status fields. Source precision
+and missing values are preserved; unreported country-years are not filled
+with zeros. Pass `X`, `RM`, `RX`, or `ALL` as a command-line argument to select
+other flows; `ALL` produces one row per reporter-year-flow.
+
 ## Optional Literature And Production Inputs
 
 The flow sensitivity module can use manually curated inputs:

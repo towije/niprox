@@ -38,7 +38,7 @@ base_url <- sprintf(
   endpoint, type_code, freq_code, cl_code
 )
 
-# Fetch JSON with retry logic. Called only when the year-level cache is missing.
+# Fetch the current availability on every run.
 fetch_json <- function(url, query = list(), tries = 4L, pause = 5) {
   query <- query[!vapply(query, is.null, logical(1))]
   if (length(query)) {
@@ -74,19 +74,26 @@ fetch_json <- function(url, query = list(), tries = 4L, pause = 5) {
   }
 }
 
-# Read one year from cache or download it once and cache the raw response.
+# Preserve the pre-migration availability for existing trade caches.
+# Never replace a valid cache with an API error or a partially written file.
 read_availability_year <- function(year) {
   cache_file <- file.path(raw_dir, sprintf("availability_%s_%s_%s_%s.json", type_code, freq_code, cl_code, year))
 
-  if (file.exists(cache_file)) {
-    json <- jsonlite::fromJSON(cache_file, flatten = TRUE)
-  } else {
-    query <- list(period = year)
-    if (nzchar(comtrade_key)) query[["subscription-key"]] <- comtrade_key
-
-    json <- fetch_json(base_url, query = query)
-    jsonlite::write_json(json, cache_file, pretty = TRUE, auto_unbox = TRUE, null = "null")
+  baseline_file <- sub("\\.json$", ".baseline.json", cache_file)
+  if (file.exists(cache_file) && !file.exists(baseline_file)) {
+    if (!file.copy(cache_file, baseline_file, copy.date = TRUE)) {
+      stop("Cannot preserve availability baseline: ", baseline_file)
+    }
   }
+  query <- list(period = year)
+  if (nzchar(comtrade_key)) query[["subscription-key"]] <- comtrade_key
+  json <- fetch_json(base_url, query = query)
+  if ((!is.null(json$error) && any(nzchar(as.character(json$error)))) ||
+      !"data" %in% names(json)) stop("Invalid Comtrade availability response for ", year)
+  tmp <- tempfile(tmpdir = raw_dir)
+  on.exit(unlink(tmp), add = TRUE)
+  jsonlite::write_json(json, tmp, pretty = TRUE, auto_unbox = TRUE, null = "null")
+  if (!file.rename(tmp, cache_file)) stop("Cannot replace cache: ", cache_file)
 
   if (is.null(json$data) || !nrow(as.data.table(json$data))) {
     return(data.table())
@@ -105,6 +112,7 @@ cache_status <- data.table(
 cache_status[, cached_before_run := file.exists(cache_file)]
 
 availability_raw <- rbindlist(lapply(years, read_availability_year), fill = TRUE)
+cache_status[, refreshed_this_run := TRUE]
 
 # Harmonize selected API fields into local snake_case names.
 setnames(
@@ -220,7 +228,7 @@ fwrite(cache_status, file.path(out_dir, sprintf("comtrade_availability_cache_sta
 
 cat("Years:", paste(range(years), collapse = "-"), "\n")
 cat("Availability cache files already present:", cache_status[cached_before_run == TRUE, .N], "\n")
-cat("Availability cache files fetched this run:", cache_status[cached_before_run == FALSE, .N], "\n")
+cat("Availability cache files refreshed this run:", nrow(cache_status), "\n")
 cat("Rows raw:", nrow(availability_raw), "\n")
 cat("Rows normalized:", nrow(availability), "\n")
 cat("Rows HS 2022 (H6):", nrow(availability[is_hs2022 == TRUE]), "\n")
